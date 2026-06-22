@@ -16,9 +16,21 @@ export async function fetchMainCampusScores(credentials: MainCampusCredentials):
     cache: "no-store",
   });
 
+  const json = (await response.json().catch(() => null)) as ApiResult | null;
+
   if (!response.ok) {
-    throw new Error(`本部成绩接口返回异常（${response.status}）`);
+    return {
+      success: false,
+      errMsg: json?.success === false && json.errMsg ? json.errMsg : `本部成绩接口返回异常（${response.status}）`,
+    };
   }
 
-  return (await response.json()) as ApiResult;
+  if (!json) {
+    return {
+      success: false,
+      errMsg: "本部成绩接口返回了无法解析的内容",
+    };
+  }
+
+  return json;
 }
