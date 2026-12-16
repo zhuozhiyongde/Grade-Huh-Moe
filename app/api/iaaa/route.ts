@@ -1,4 +1,19 @@
 import { NextRequest } from "next/server";
+import { constants, publicEncrypt } from "node:crypto";
+
+// IAAA 自 2025-12 起要求用其 RSA 公钥（PKCS#1 v1.5，同 JSEncrypt）加密密码
+async function encryptPassword(password: string) {
+  const res = await fetch("https://iaaa.pku.edu.cn/iaaa/getPublicKey.do");
+  const json = await res.json();
+  if (!json?.success || !json.key) {
+    throw new Error("获取 IAAA 公钥失败");
+  }
+  const encrypted = publicEncrypt(
+    { key: json.key, padding: constants.RSA_PKCS1_PADDING },
+    Buffer.from(password, "utf8"),
+  ).toString("base64");
+  return { encrypted, version: String(json.version ?? "") };
+}
 
 // TODO: 临时禁用 SSL 证书验证，测试完成后删除
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
@@ -30,7 +45,9 @@ export async function GET(request: NextRequest) {
   const iaaaParams = new URLSearchParams();
   iaaaParams.set("appid", "portalPublicQuery");
   iaaaParams.set("userName", username);
-  iaaaParams.set("password", password);
+  const { encrypted, version } = await encryptPassword(password);
+  iaaaParams.set("password", encrypted);
+  iaaaParams.set("keyVersion", version);
 
   const MOD_ID = "myScore";
   const REDIR_URL = `https://portal.pku.edu.cn/publicQuery/ssoLogin.do?moduleID=${MOD_ID}`;
